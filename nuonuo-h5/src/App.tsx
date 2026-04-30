@@ -25,6 +25,7 @@ import { ChatMessage, EmotionState, MediaUploadScene, StreamPhase } from './type
 import { MemoryItem } from './types/memory';
 import { UserState } from './types/user';
 import { getUserState, subscribeUserState } from './services/userService';
+import { useDeviceType } from './hooks/useDeviceType';
 import { triggerAlertHaptic } from './utils/haptics';
 
 interface PendingRetryPayload {
@@ -35,6 +36,7 @@ interface PendingRetryPayload {
 
 export function App() {
   const [userState, setUserState] = useState<UserState>(() => getUserState());
+  const deviceType = useDeviceType();
   const [sessionId, setSessionId] = useState<string>(() => getOrCreateSessionId());
   const [messages, setMessages] = useState<ChatMessage[]>([]);
   const [memories, setMemories] = useState<MemoryItem[]>([]);
@@ -351,7 +353,7 @@ export function App() {
   }
 
   return (
-    <div className="app-shell" data-theme={theme}>
+    <div className="app-shell" data-device={deviceType} data-theme={theme}>
       <div className="ambient-wallpaper" aria-hidden="true" />
 
       {toastText && (
