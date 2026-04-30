@@ -1481,7 +1481,7 @@
 /* --- 5. 原生灵动岛 Toast、扫描波纹、打字状态与菜单补充 --- */
 .island-toast {
   position: absolute;
-  top: max(14px, env(safe-area-inset-top));
+  top: calc(max(14px, env(safe-area-inset-top)) + 52px);
   left: 50%;
   transform: translateX(-50%);
   z-index: 60;
