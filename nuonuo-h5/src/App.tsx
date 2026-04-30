@@ -37,6 +37,30 @@ interface PendingRetryPayload {
 export function App() {
   const [userState, setUserState] = useState<UserState>(() => getUserState());
   const deviceType = useDeviceType();
+  const [assetsReady, setAssetsReady] = useState(false);
+
+  useEffect(() => {
+    let mounted = true;
+    const urls = ['/nuonuo-avatar.png', '/bg-peach-vanity.png'];
+    Promise.all(
+      urls.map(
+        (src) =>
+          new Promise<void>((resolve) => {
+            const img = new Image();
+            img.onload = () => resolve();
+            img.onerror = () => resolve();
+            img.src = src;
+          })
+      )
+    ).then(() => {
+      if (mounted) {
+        setAssetsReady(true);
+      }
+    });
+    return () => {
+      mounted = false;
+    };
+  }, []);
   const [sessionId, setSessionId] = useState<string>(() => getOrCreateSessionId());
   const [messages, setMessages] = useState<ChatMessage[]>([]);
   const [memories, setMemories] = useState<MemoryItem[]>([]);
@@ -350,6 +374,21 @@ export function App() {
 
   if (userState.status !== 'AUTHENTICATED') {
     return <LoginPage userState={userState} />;
+  }
+
+  if (!assetsReady) {
+    return (
+      <div
+        className="app-shell"
+        data-device={deviceType}
+        data-theme={theme}
+        style={{ display: 'flex', alignItems: 'center', justifyContent: 'center', minHeight: '100dvh' }}
+      >
+        <div style={{ textAlign: 'center', color: '#8c6b5d', fontSize: '14px', letterSpacing: '0.5px' }}>
+          小糯正在唤醒中...
+        </div>
+      </div>
+    );
   }
 
   return (

@@ -67,7 +67,7 @@
 前端交互界面保持极简与纯粹，围绕 4 个核心功能区块展开：
 
 <p align="center">
-  <img src="docs/assets/nuonuo_h5_chinese_mockup.png" alt="小糯智肤 H5 界面交互" width="380" />
+  <img src="docs/assets/nuonuo_h5_real.png" alt="小糯智肤 H5 界面交互" width="380" />
 </p>
 
 1. **小糯动态 IP 形象区**：情绪载体，根据后端返回的微表情指令联动骨骼动画；
