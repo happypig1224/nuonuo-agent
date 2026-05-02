@@ -1,13 +1,17 @@
 package com.nuonuo.bootstrap.handler;
 
+import com.nuonuo.common.alert.AlertEvent;
+import com.nuonuo.common.alert.AlertNotificationService;
 import com.nuonuo.common.context.UserContext;
 import com.nuonuo.common.exception.BusinessException;
 import com.nuonuo.common.exception.ErrorCode;
 import com.nuonuo.common.model.Result;
+import io.micrometer.core.instrument.MeterRegistry;
 import jakarta.validation.ConstraintViolation;
 import jakarta.validation.ConstraintViolationException;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.http.converter.HttpMessageNotReadableException;
@@ -27,6 +31,21 @@ import org.springframework.web.bind.annotation.RestControllerAdvice;
 public class GlobalExceptionHandler {
 
     private static final Logger log = LoggerFactory.getLogger(GlobalExceptionHandler.class);
+
+    private final MeterRegistry meterRegistry;
+    private final AlertNotificationService alertService;
+
+    public GlobalExceptionHandler() {
+        this(null, null);
+    }
+
+    @Autowired
+    public GlobalExceptionHandler(
+            @Autowired(required = false) MeterRegistry meterRegistry,
+            @Autowired(required = false) AlertNotificationService alertService) {
+        this.meterRegistry = meterRegistry;
+        this.alertService = alertService;
+    }
 
     /**
      * 处理请求体参数校验失败异常。
@@ -116,6 +135,16 @@ public class GlobalExceptionHandler {
     @ExceptionHandler(Exception.class)
     public ResponseEntity<Result<Void>> handleUnexpectedException(Exception ex) {
         log.error("Unexpected system exception, userId={}", UserContext.getUserId(), ex);
+        if (meterRegistry != null) {
+            meterRegistry.counter("nuonuo.http.error.count", "status", "500", "errorCode", ErrorCode.INTERNAL_ERROR.getCode()).increment();
+        }
+        if (alertService != null) {
+            alertService.notify(AlertEvent.error(
+                    "http_5xx:" + ex.getClass().getSimpleName(),
+                    "5xx 系统异常",
+                    "userId=" + UserContext.getUserId() + ", ex=" + ex.getMessage()
+            ));
+        }
         return ResponseEntity.status(HttpStatus.INTERNAL_SERVER_ERROR)
                 .body(Result.fail(ErrorCode.INTERNAL_ERROR));
     }

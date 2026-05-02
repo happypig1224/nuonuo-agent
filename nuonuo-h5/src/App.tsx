@@ -72,6 +72,9 @@ export function App() {
   const [menuOpen, setMenuOpen] = useState(false);
   const [cameraOpen, setCameraOpen] = useState(false);
   const [drawerOpen, setDrawerOpen] = useState(false);
+  useEffect(() => {
+    if (userState.status !== 'AUTHENTICATED') setDrawerOpen(false);
+  }, [userState.status]);
   const [toastText, setToastText] = useState<string | null>(null);
   const [theme, setTheme] = useState<BackgroundTheme>(() => {
     try {
