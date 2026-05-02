@@ -1,0 +1,15 @@
+services:
+  milvus:
+    image: milvusdb/milvus:v2.5.6
+    command: ["milvus", "run", "standalone"]
+    environment:
+      ETCD_USE_EMBED: "true"
+      ETCD_DATA_DIR: /var/lib/milvus/etcd
+      COMMON_STORAGETYPE: local
+      MQ_TYPE: rocksmq
+    ports:
+      - "127.0.0.1:19530:19530"
+    volumes:
+      - knowledge:/var/lib/milvus
+volumes:
+  knowledge:

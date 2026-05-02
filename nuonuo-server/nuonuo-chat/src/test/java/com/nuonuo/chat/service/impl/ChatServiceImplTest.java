@@ -57,7 +57,7 @@ class ChatServiceImplTest {
                 new ObjectMapper(),
                 memoryService,
                 ingredientCheckService,
-                null
+                null, org.mockito.Mockito.mock(MilvusKnowledge.class), org.mockito.Mockito.mock(EpisodicMemory.class)
         );
     }
 

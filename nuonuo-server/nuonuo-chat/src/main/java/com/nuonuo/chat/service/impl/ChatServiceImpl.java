@@ -44,6 +44,8 @@ public class ChatServiceImpl implements ChatService {
     private final MemoryService memoryService;
     private final IngredientCheckService ingredientCheckService;
     private final SessionContextService sessionContextService;
+    private final MilvusKnowledge knowledge;
+    private final EpisodicMemory episodes;
 
     public ChatServiceImpl(
             LlmClient llmClient,
@@ -52,7 +54,9 @@ public class ChatServiceImpl implements ChatService {
             ObjectMapper objectMapper,
             MemoryService memoryService,
             IngredientCheckService ingredientCheckService,
-            SessionContextService sessionContextService) {
+            SessionContextService sessionContextService, MilvusKnowledge knowledge, EpisodicMemory episodes) {
+        this.episodes = episodes;
+        this.knowledge = knowledge;
         this.llmClient = llmClient;
         this.mediaAssetService = mediaAssetService;
         this.chatMessageMapper = chatMessageMapper;
@@ -103,7 +107,7 @@ public class ChatServiceImpl implements ChatService {
                 }
 
                 // 3. 结构化用户输入（注入记忆与 L3 保守护栏）
-                String structuredUserPrompt = buildStructuredPrompt(request, memories, checkResult);
+                String structuredUserPrompt = buildStructuredPrompt(userId, request, memories, checkResult);
 
                 StringBuilder replyBuilder = new StringBuilder();
                 // 4. 调用 LlmClient（含 XML 提示词加载、指数退避+抖动重试、备用模型兜底）
@@ -140,7 +144,7 @@ public class ChatServiceImpl implements ChatService {
                     saveMessageAsync(userId, request.getSessionId(), "assistant", finalReply);
                     if (sessionContextService != null) {
                         CompletableFuture.runAsync(() ->
-                                sessionContextService.appendAndCompress(request.getSessionId(), request.getPrompt().trim(), finalReply));
+                                sessionContextService.appendAndCompress(contextKey(userId, request.getSessionId()), request.getPrompt().trim(), finalReply));
                     }
                 }
             } catch (Exception ex) {
@@ -152,6 +156,10 @@ public class ChatServiceImpl implements ChatService {
                 }
                 emitter.completeWithError(ex);
             }
+        }).exceptionally(failure -> {
+            log.error("Chat worker failed", failure);
+            emitter.completeWithError(failure);
+            return null;
         });
 
         return emitter;
@@ -235,7 +243,11 @@ public class ChatServiceImpl implements ChatService {
         ));
     }
 
-    private String buildStructuredPrompt(
+    private static String contextKey(String userId, String sessionId) {
+        return userId.length() + ":" + userId + ":" + sessionId;
+    }
+
+    private String buildStructuredPrompt(String userId,
             ChatStreamRequest request,
             List<MemoryItemResponse> memories,
             IngredientCheckResponse checkResult) {
@@ -250,10 +262,22 @@ public class ChatServiceImpl implements ChatService {
             sb.append("【成分安全护栏】\n").append(checkResult.getGuardNotice()).append("\n\n");
         }
         if (sessionContextService != null) {
-            String shortTermContext = sessionContextService.buildShortTermContext(request.getSessionId());
+            String shortTermContext = sessionContextService.buildShortTermContext(contextKey(userId, request.getSessionId()));
             if (StringUtils.hasText(shortTermContext)) {
                 sb.append(shortTermContext);
             }
+        }
+        try {
+            for (String event : episodes.recall(userId, request.getPrompt())) {
+                sb.append("【历史护肤事件（用户自述）】\n").append(event).append("\n\n");
+            }
+        } catch (Exception ex) {
+            log.warn("Episodic recall unavailable", ex);
+        }
+        for (MilvusKnowledge.Passage entry : knowledge.retrieve(request.getPrompt())) {
+            sb.append("【护肤参考资料 ").append(entry.id()).append("】\n")
+                    .append(entry.passage()).append("\n来源：").append(entry.source()).append("\n\n");
+            log.debug("Retrieved skincare passage {}", entry.id());
         }
         sb.append("【用户问题】\n").append(request.getPrompt().trim());
         if (StringUtils.hasText(request.getImageFileId())) {
@@ -291,6 +315,13 @@ public class ChatServiceImpl implements ChatService {
                 entity.setRole(role);
                 entity.setContent(content);
                 chatMessageMapper.insert(entity);
+                if ("user".equals(role)) {
+                    try {
+                        episodes.record(entity);
+                    } catch (Exception ex) {
+                        log.warn("Failed to index event for source message {}", entity.getMessageId(), ex);
+                    }
+                }
             } catch (Exception ex) {
                 log.warn("Async save chat_message failed: userId={}, sessionId={}, role={}", userId, sessionId, role, ex);
             }

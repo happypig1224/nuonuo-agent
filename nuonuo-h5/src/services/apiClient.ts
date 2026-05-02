@@ -101,7 +101,7 @@ export async function requestJson<T>(path: string, init: RequestInit = {}): Prom
     });
 
     if (!response.ok) {
-      if (response.status === 401 && unauthorizedHandler) {
+      if (response.status === 401 && unauthorizedHandler && token && getAuthToken() === token) {
         unauthorizedHandler();
       }
       let errMsg = `请求失败 (${response.status})`;

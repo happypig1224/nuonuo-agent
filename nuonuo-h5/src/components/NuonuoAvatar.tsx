@@ -1,8 +1,9 @@
-import { useCallback, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { EmotionState } from '../types/chat';
 import { triggerTapHaptic } from '../utils/haptics';
 
 interface NuonuoAvatarProps {
+  listening: boolean;
   emotion: EmotionState;
   compact: boolean;
 }
@@ -27,7 +28,49 @@ const POKE_LINES = [
   '精简温和护肤就好'
 ];
 
-export function NuonuoAvatar({ emotion, compact }: NuonuoAvatarProps) {
+export function NuonuoAvatar({ emotion, compact, listening }: NuonuoAvatarProps) {
+  const canvas = useRef<HTMLCanvasElement>(null);
+  const controller = useRef<import('./listenRenderer').ListenController | null>(null);
+  const pending = useRef(false);
+  useEffect(() => {
+    pending.current = listening;
+    controller.current?.listen(listening);
+  }, [listening]);
+  useEffect(() => {
+    const element = canvas.current!;
+    const motion = matchMedia('(prefers-reduced-motion: reduce)');
+    let generation = 0;
+    const reset = () => {
+      generation++;
+      controller.current?.dispose();
+      controller.current = null;
+      element.hidden = true;
+    };
+    const load = async () => {
+      reset();
+      if (motion.matches) return;
+      const version = generation;
+      try {
+        const { createListenRenderer } = await import('./listenRenderer');
+        if (version !== generation) return;
+        const view = await createListenRenderer(element, () => version === generation);
+        if (!view) return;
+        controller.current = view;
+        element.hidden = false;
+        view.listen(pending.current);
+      } catch {
+        if (version === generation) reset();
+      }
+    };
+    void load();
+    motion.addEventListener('change', load);
+    element.addEventListener('webglcontextlost', reset);
+    return () => {
+      motion.removeEventListener('change', load);
+      element.removeEventListener('webglcontextlost', reset);
+      reset();
+    };
+  }, []);
   const [pokeIndex, setPokeIndex] = useState<number | null>(null);
 
   const handleTap = useCallback(() => {
@@ -61,6 +104,7 @@ export function NuonuoAvatar({ emotion, compact }: NuonuoAvatarProps) {
           }}
         >
           <img className="avatar-img" src="/nuonuo-avatar.png" alt="小糯" draggable={false} />
+          <canvas className="avatar-model" aria-hidden="true" hidden ref={canvas} />
         </div>
 
         <div className="lg-capsule avatar-speech-bubble">

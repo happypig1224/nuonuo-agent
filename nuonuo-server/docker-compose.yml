@@ -4,7 +4,7 @@ services:
     container_name: nuonuo-mysql
     restart: unless-stopped
     ports:
-      - "${MYSQL_PORT:-3307}:3306"
+      - "127.0.0.1:${MYSQL_PORT:-3307}:3306"
     environment:
       MYSQL_DATABASE: nuonuo_agent
       MYSQL_USER: ${SPRING_DATASOURCE_USERNAME:-nuonuo_root}
@@ -28,7 +28,7 @@ services:
     container_name: nuonuo-redis
     restart: unless-stopped
     ports:
-      - "6379:6379"
+      - "127.0.0.1:6379:6379"
     command:
       - redis-server
       - --requirepass

@@ -1,0 +1,40 @@
+<!doctype html>
+<html lang="zh-CN">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>小糯 · 角色表演设定</title>
+<style>
+*{box-sizing:border-box}body{margin:0;background:#faf9f5;color:#383c37;font:16px/1.6 system-ui,sans-serif}main{max-width:1060px;margin:auto;padding:6vh 5vw}header{border-bottom:1px solid #c9c9bd;padding-bottom:18px}h1{font-size:38px;margin:0}header p{margin:4px 0;color:#60665e}.sheet{display:grid;grid-template-columns:repeat(4,1fr);gap:18px;padding:48px 0}figure{margin:0}figure svg{width:100%;display:block;overflow:visible}.body{transform-origin:100px 150px;animation:breathe 4s ease-in-out infinite}.palm{transform-origin:148px 111px;animation:wave 3s ease-in-out infinite}.joy{animation:hop 3.8s ease-in-out infinite;transform-origin:center}figcaption{border-top:1px solid #c9c9bd;padding-top:12px}figcaption span{display:block;color:#60665e;font-size:14px}button{background:transparent;color:inherit;border:1px solid #888c80;padding:7px 16px;font:inherit;cursor:pointer}.paused *{animation-play-state:paused!important}@keyframes breathe{50%{transform:scale(1.015,.978)}}@keyframes wave{10%,30%{transform:rotate(-9deg)}20%,40%{transform:rotate(5deg)}}@keyframes hop{12%{transform:translateY(-5px)}25%{transform:translateY(0)}}@media(max-width:720px){.sheet{grid-template-columns:1fr 1fr;padding:24px 0}}@media(prefers-reduced-motion:reduce){*{animation:none!important}button{display:none}}
+</style>
+<main><header><h1>小糯</h1><p>白桃雪媚娘精灵 · 角色表演设定初稿</p></header>
+<svg width="0" height="0" aria-hidden="true" style="position:absolute"><defs>
+<radialGradient id="milk" cx=".38" cy=".29" r=".79"><stop stop-color="#fffefa"/><stop offset=".7" stop-color="#fff8ef"/><stop offset="1" stop-color="#ead6c9"/></radialGradient>
+<linearGradient id="pink" x2=".3" y2="1"><stop stop-color="#ffd4d7"/><stop offset="1" stop-color="#ed9da9"/></linearGradient>
+<radialGradient id="blush"><stop stop-color="#f8a6ac" stop-opacity=".85"/><stop offset="1" stop-color="#f9b5b3" stop-opacity="0"/></radialGradient>
+<g id="base"><ellipse cx="100" cy="158" rx="49" ry="5" fill="#dddcd2"/><g stroke="#c7afa2" stroke-width="1.6" fill="url(#milk)"><ellipse cx="78" cy="151" rx="15" ry="7"/><ellipse cx="122" cy="151" rx="15" ry="7"/><path d="M37 108C39 76 57 47 94 46C135 42 160 71 164 112C168 141 144 153 103 154C62 155 32 143 37 108Z"/></g>
+<g fill="url(#pink)" stroke="#d58998" stroke-width="1.5"><path d="M42 86Q48 53 73 43Q97 32 122 39Q147 46 157 74L157 84Q140 59 115 56Q75 49 42 89Z"/><path d="M108 45C93 43 82 25 88 20C95 15 108 26 113 37C114 24 126 13 132 18C139 26 126 42 116 46Z"/><ellipse cx="113" cy="43" rx="6" ry="5"/></g>
+<ellipse cx="65" cy="117" rx="15" ry="8" fill="url(#blush)"/><ellipse cx="135" cy="117" rx="15" ry="8" fill="url(#blush)"/></g>
+<g id="eyes" fill="#503c39"><ellipse cx="77" cy="102" rx="4" ry="5"/><ellipse cx="123" cy="102" rx="4" ry="5"/></g>
+<ellipse id="hand" rx="9" ry="13" fill="url(#milk)" stroke="#c7afa2" stroke-width="1.5"/>
+</defs></svg>
+<section class="sheet" aria-label="小糯的四种表演"></section>
+<button type="button" aria-pressed="false">暂停动作</button>
+<script>
+const poses = [
+  ['微笑倾听','双手放松，呼吸轻轻起伏。','<use href="#eyes"/><path d="M94 115Q100 122 106 115"/>','translate(48 130) rotate(-30)','translate(153 130) rotate(30)'],
+  ['关切陪伴','眉心微抬，双手轻托脸颊。','<use href="#eyes"/><path d="M71 94Q78 94 82 90M118 90Q122 94 129 94M96 117Q100 114 104 117"/>','translate(61 122) rotate(-30)','translate(139 122) rotate(30)'],
+  ['轻声提醒','抬起一只手，示意先停一停。','<use href="#eyes"/><path d="M72 92L82 94M118 94L128 92"/><ellipse cx="100" cy="117" rx="3" ry="4" fill="#945e59" stroke="none"/>','translate(48 130) rotate(-28)','translate(151 109) rotate(24)'],
+  ['分享欣喜','眼睛弯起，随用户的好消息轻跳一下。','<path d="M71 104Q77 93 83 104M117 104Q123 93 129 104"/><path d="M92 114Q100 117 108 114Q101 131 92 114Z" fill="#d58c90"/>','translate(46 116) rotate(-55)','translate(154 116) rotate(55)']
+];
+const sheet=document.querySelector('.sheet');
+for(const [index,[name,caption,face,left,right]] of poses.entries()){
+  const figure=document.createElement('figure');
+  figure.innerHTML=`<svg viewBox="0 0 200 179" role="img" aria-label="${name}的小糯"><g class="${index===3?'joy':'body'}"><use href="#base"/><g fill="none" stroke="#634c45" stroke-width="2.6" stroke-linecap="round">${face}</g><use href="#hand" transform="${left}"/><g class="${index===2?'palm':''}"><use href="#hand" transform="${right}"/></g></g></svg><figcaption><strong>${name}</strong><span>${caption}</span></figcaption>`;
+  sheet.append(figure);
+}
+document.querySelector('button').onclick=function(){
+  const paused=sheet.classList.toggle('paused');
+  this.setAttribute('aria-pressed',String(paused));
+  this.textContent=paused?'播放动作':'暂停动作';
+};
+</script></main></html>

@@ -1647,3 +1647,37 @@
   font-size: 15px;
   line-height: 1.65;
 }
+
+/* --- 7. 顶级 App 级触控响应、GPU 硬件加速与滚动流畅度调优 --- */
+html,
+body,
+.app-shell {
+  -webkit-tap-highlight-color: transparent;
+  touch-action: manipulation;
+  overscroll-behavior-y: contain;
+}
+
+button,
+.interactive-btn,
+[role='button'] {
+  touch-action: manipulation;
+  transition: transform 120ms cubic-bezier(0.2, 0.8, 0.2, 1), opacity 120ms ease;
+  will-change: transform;
+}
+
+button:active,
+.interactive-btn:active,
+[role='button']:active {
+  transform: scale(0.97);
+}
+
+.chat-stream {
+  -webkit-overflow-scrolling: touch;
+  scroll-behavior: smooth;
+}
+
+.bubble-assistant,
+.bubble-user {
+  content-visibility: auto;
+  contain-intrinsic-size: 80px;
+}

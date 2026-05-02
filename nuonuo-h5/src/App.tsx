@@ -67,6 +67,7 @@ export function App() {
   const [isHydrating, setIsHydrating] = useState<boolean>(true);
   const [emotion, setEmotion] = useState<EmotionState>('NORMAL');
   const [streamPhase, setStreamPhase] = useState<StreamPhase>('idle');
+  const [listening, setListening] = useState(false);
   const [streamError, setStreamError] = useState<string | null>(null);
   const [menuOpen, setMenuOpen] = useState(false);
   const [cameraOpen, setCameraOpen] = useState(false);
@@ -167,6 +168,7 @@ export function App() {
       abortStreamRef.current?.();
       setStreamError(null);
       setStreamPhase('streaming');
+      setListening(true);
       lastRequestRef.current = payload;
 
       abortStreamRef.current = startChatSseStream(
@@ -180,16 +182,19 @@ export function App() {
           onEmotion: (nextEmotion) => {
             setEmotion(nextEmotion);
             if (nextEmotion === 'ALERT') {
+              setListening(false);
               triggerAlertHaptic();
             }
           },
           onDelta: (chunk) => {
+            setListening(false);
             setMessages((prev) =>
               prev.map((m) => (m.id === assistantId ? { ...m, content: m.content + chunk } : m))
             );
             followStreamIfSticky();
           },
           onWarningCard: (warningCard) => {
+            setListening(false);
             triggerAlertHaptic();
             setMessages((prev) =>
               prev.map((m) => (m.id === assistantId ? { ...m, warningCard } : m))
@@ -197,6 +202,7 @@ export function App() {
             followStreamIfSticky();
           },
           onRoutineCard: (routineCard) => {
+            setListening(false);
             setMessages((prev) =>
               prev.map((m) => (m.id === assistantId ? { ...m, routineCard } : m))
             );
@@ -215,9 +221,11 @@ export function App() {
             showToast('小糯记住一条新画像');
           },
           onDone: () => {
+            setListening(false);
             setStreamPhase('done');
           },
           onError: (msg) => {
+            setListening(false);
             setStreamPhase('error');
             setStreamError(msg);
           }
@@ -438,6 +446,7 @@ export function App() {
         onScroll={handleScroll}
       >
         <NuonuoAvatar
+          listening={listening}
           emotion={emotion}
           compact={isKeyboardOpen}
         />

@@ -1,6 +1,8 @@
 # 小糯智肤 (Nuonuo Skin AI)
 
-> 面向功效护肤场景的多模态 Agent 服务：集成 Qwen-VL 视觉理解、规则级成分冲突阻断与双轨长效记忆。
+> 小糯智肤是面向护肤人群的成长呵护助手。小糯陪用户观察皮肤变化，提供皮肤分析和日常护肤指导，解释每条建议背后的原因，帮助用户在持续使用中更了解自己的皮肤，逐步掌握护肤知识。
+
+皮肤分析和护理建议仅供参考，不构成最终判断，也不能替代专业诊疗。小糯不提供护肤品导购，不展示商业广告。
 
 [![JDK](https://img.shields.io/badge/JDK-17%20(LTS)-ED8B00?style=flat-square&logo=openjdk&logoColor=white)](#)
 [![Spring Boot](https://img.shields.io/badge/Spring%20Boot-3.3.5-6DB33F?style=flat-square&logo=springboot&logoColor=white)](#)
