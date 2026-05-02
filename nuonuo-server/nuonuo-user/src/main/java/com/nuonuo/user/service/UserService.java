@@ -57,4 +57,9 @@ public interface UserService {
      * @param token 当前请求携带的 Bearer Token
      */
     void deleteAccount(String token);
+
+    /**
+     * 校验账号是否处于有效状态（未被注销或删除）。
+     */
+    boolean isAccountActive(String userId);
 }

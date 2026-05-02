@@ -45,6 +45,8 @@ class ChatServiceImplTest {
     private MemoryService memoryService;
     @Mock
     private IngredientCheckService ingredientCheckService;
+    @Mock
+    private MilvusKnowledge milvusKnowledge;
 
     private ChatServiceImpl chatService;
 
@@ -57,7 +59,7 @@ class ChatServiceImplTest {
                 new ObjectMapper(),
                 memoryService,
                 ingredientCheckService,
-                null, org.mockito.Mockito.mock(MilvusKnowledge.class), org.mockito.Mockito.mock(EpisodicMemory.class)
+                null, milvusKnowledge, org.mockito.Mockito.mock(EpisodicMemory.class)
         );
     }
 
@@ -73,7 +75,7 @@ class ChatServiceImplTest {
         when(memoryService.listActiveMemories("u-1")).thenReturn(List.of(memory));
 
         IngredientCheckResponse.ConflictDetail conflict = new IngredientCheckResponse.ConflictDetail(
-                "SINGLE", "HIGH", "维A醇 + 维C", "强刺激叠加", "建议早晚分开使用"
+                "SINGLE", "CAUTION", "维A醇 + 维C", "强刺激叠加", "建议早晚分开使用"
         );
         IngredientCheckResponse checkResponse = new IngredientCheckResponse(
                 List.of("维A醇", "维C"),
@@ -106,7 +108,74 @@ class ChatServiceImplTest {
 
         String capturedPrompt = promptCaptor.getValue();
         assertTrue(capturedPrompt.contains("干敏肌"), "Prompt should contain active user memory");
-        assertTrue(capturedPrompt.contains("L3_GUARD_NOTICE"), "Prompt should contain L3 guard notice");
+        assertTrue(capturedPrompt.contains("维A醇 + 维C"), "Prompt should contain conflict pair");
+        assertTrue(capturedPrompt.contains("建议早晚分开使用"), "Prompt should contain handling advice");
+    }
+
+    @Test
+    void streamChat_shouldHardBlockWithoutCallingLlm_whenStrictConflictDetected() throws Exception {
+        ChatStreamRequest request = new ChatStreamRequest();
+        request.setSessionId("sess-strict-1");
+        request.setPrompt("高浓度果酸和水杨酸能一起刷吗，皮肤有点溃烂");
+
+        when(memoryService.listActiveMemories("u-strict")).thenReturn(List.of());
+        IngredientCheckResponse.ConflictDetail strictConflict = new IngredientCheckResponse.ConflictDetail(
+                "SINGLE", "STRICT_FORBID", "果酸 + 水杨酸", "严重屏障损伤风险", "严禁叠加使用"
+        );
+        when(ingredientCheckService.check("u-strict", "sess-strict-1", request.getPrompt()))
+                .thenReturn(new IngredientCheckResponse(List.of("果酸", "水杨酸"), List.of(strictConflict), false, null));
+
+        SseEmitter emitter = chatService.streamChat("u-strict", request);
+        assertNotNull(emitter);
+
+        verify(chatMessageMapper, timeout(2000).atLeast(2)).insert(any(com.nuonuo.chat.entity.ChatMessageEntity.class));
+        verify(llmClient, org.mockito.Mockito.never()).streamChat(anyString(), anyString(), any(), any(), any(), any());
+    }
+
+    @Test
+    void streamChat_shouldInjectConservativeGuard_whenIngredientCheckUnavailable() throws Exception {
+        ChatStreamRequest request = new ChatStreamRequest();
+        request.setSessionId("sess-unavail-1");
+        request.setPrompt("维A醇怎么搭配");
+
+        when(memoryService.listActiveMemories("u-unavail")).thenReturn(List.of());
+        when(ingredientCheckService.check("u-unavail", "sess-unavail-1", request.getPrompt()))
+                .thenThrow(new IllegalStateException("Rules snapshot not ready"));
+        when(llmClient.isConfigured()).thenReturn(true);
+        doAnswer(invocation -> {
+            Consumer<String> onChunk = invocation.getArgument(5);
+            onChunk.accept("建议先温和保湿。");
+            return null;
+        }).when(llmClient).streamChat(anyString(), anyString(), any(), any(), any(), any());
+
+        SseEmitter emitter = chatService.streamChat("u-unavail", request);
+        assertNotNull(emitter);
+
+        ArgumentCaptor<String> promptCaptor = ArgumentCaptor.forClass(String.class);
+        verify(llmClient, timeout(2000)).streamChat(eq("chat.system"), promptCaptor.capture(), any(), any(), any(), any());
+        assertTrue(promptCaptor.getValue().contains("成分配伍检查服务当前不可用"));
+    }
+
+    @Test
+    void streamChat_shouldContinue_whenKnowledgeRetrieveThrows() throws Exception {
+        ChatStreamRequest request = new ChatStreamRequest();
+        request.setSessionId("sess-rag-fail");
+        request.setPrompt("今天天气不错，聊聊保湿");
+
+        when(memoryService.listActiveMemories("u-rag")).thenReturn(List.of());
+        when(ingredientCheckService.check("u-rag", "sess-rag-fail", request.getPrompt()))
+                .thenReturn(new IngredientCheckResponse(List.of(), List.of(), false, null));
+        when(milvusKnowledge.retrieve(anyString())).thenThrow(new RuntimeException("Milvus down"));
+        when(llmClient.isConfigured()).thenReturn(true);
+        doAnswer(invocation -> {
+            Consumer<String> onChunk = invocation.getArgument(5);
+            onChunk.accept("保湿很重要哦。");
+            return null;
+        }).when(llmClient).streamChat(anyString(), anyString(), any(), any(), any(), any());
+
+        SseEmitter emitter = chatService.streamChat("u-rag", request);
+        assertNotNull(emitter);
+        verify(llmClient, timeout(2000)).streamChat(eq("chat.system"), anyString(), any(), any(), any(), any());
     }
 
     @Test

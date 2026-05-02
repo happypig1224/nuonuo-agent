@@ -109,11 +109,16 @@ public class MemoryServiceImpl implements MemoryService {
                 break;
             }
         }
-        String[] intolerances = {"烟酰胺不耐受", "酒精过敏", "香精过敏", "刷酸不耐受", "A醇不耐受"};
-        for (String it : intolerances) {
-            if (userText.contains(it)) {
-                candidates.add(new String[]{"ALLERGY_INTOLERANCE", "INTOLERANCE", it});
-                break;
+        String[][] intolerances = {
+                {"烟酰胺不耐受", "INTOLERANCE_NIACINAMIDE"},
+                {"酒精过敏", "INTOLERANCE_ALCOHOL"},
+                {"香精过敏", "INTOLERANCE_FRAGRANCE"},
+                {"刷酸不耐受", "INTOLERANCE_ACID"},
+                {"A醇不耐受", "INTOLERANCE_RETINOL"}
+        };
+        for (String[] it : intolerances) {
+            if (userText.contains(it[0])) {
+                candidates.add(new String[]{"ALLERGY_INTOLERANCE", it[1], it[0]});
             }
         }
         String[] goals = {"抗老", "美白", "祛痘", "保湿", "修护屏障", "淡斑"};
@@ -133,14 +138,29 @@ public class MemoryServiceImpl implements MemoryService {
                             .eq(UserProfileMemoryEntity::getUserId, userId)
                             .eq(UserProfileMemoryEntity::getCategory, c[0])
                             .eq(UserProfileMemoryEntity::getProfileKey, c[1])
-                            .eq(UserProfileMemoryEntity::getStatus, STATUS_ACTIVE)
+                            .orderByDesc(UserProfileMemoryEntity::getId)
                             .last("LIMIT 1")
             );
             if (existing != null) {
-                if (!c[2].equals(existing.getProfileValue())) {
-                    existing.setProfileValue(c[2]);
-                    memoryMapper.updateById(existing);
-                    results.add(toResponse(existing));
+                if (STATUS_USER_DELETED.equals(existing.getStatus())) {
+                    // 14: 墓碑抑制对应事实的自动提取，不复活人工删除项
+                    continue;
+                }
+                if (STATUS_ACTIVE.equals(existing.getStatus()) && !c[2].equals(existing.getProfileValue())) {
+                    // 15: 条件更新，遵守并发人工删除和修改
+                    int updated = memoryMapper.update(
+                            null,
+                            new LambdaUpdateWrapper<UserProfileMemoryEntity>()
+                                    .eq(UserProfileMemoryEntity::getId, existing.getId())
+                                    .eq(UserProfileMemoryEntity::getUserId, userId)
+                                    .eq(UserProfileMemoryEntity::getStatus, STATUS_ACTIVE)
+                                    .eq(UserProfileMemoryEntity::getProfileValue, existing.getProfileValue())
+                                    .set(UserProfileMemoryEntity::getProfileValue, c[2])
+                    );
+                    if (updated > 0) {
+                        existing.setProfileValue(c[2]);
+                        results.add(toResponse(existing));
+                    }
                 }
             } else {
                 UserProfileMemoryEntity entity = new UserProfileMemoryEntity();

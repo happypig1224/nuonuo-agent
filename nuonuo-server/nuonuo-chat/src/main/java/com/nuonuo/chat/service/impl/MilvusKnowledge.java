@@ -20,7 +20,29 @@ import java.util.*;
 
 @Component
 public class MilvusKnowledge implements CommandLineRunner {
-    record Passage(String id, String passage, String source) {}
+    static final class Passage {
+        private final String id;
+        private final String passage;
+        private final String source;
+
+        Passage(String id, String passage, String source) {
+            this.id = id;
+            this.passage = passage;
+            this.source = source;
+        }
+
+        String id() {
+            return id;
+        }
+
+        String passage() {
+            return passage;
+        }
+
+        String source() {
+            return source;
+        }
+    }
     private static final Logger log = LoggerFactory.getLogger(MilvusKnowledge.class);
     private static final String MODEL = "BAAI/bge-m3";
     private static final int DIMENSION = 1024;

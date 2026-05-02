@@ -59,7 +59,7 @@ class MediaAssetServiceImplTest {
     void uploadJsonAndGetPresignedUrl_shouldReturnJsonPath_whenOssNotConfigured() {
         MediaAssetServiceImpl service = new MediaAssetServiceImpl(mediaAssetMapper, new OssProperties());
         String url = service.uploadJsonAndGetPresignedUrl("u1", "s1", "history.json", "[{\"role\":\"user\",\"content\":\"hi\"}]");
-        assertTrue(url.contains("users/u1/sessions/s1/"));
+        assertTrue(url.contains("archives/u1-"));
         assertTrue(url.endsWith("history.json"));
     }
 }

@@ -6,12 +6,14 @@ import com.nuonuo.common.exception.BusinessException;
 import com.nuonuo.common.exception.ErrorCode;
 import com.nuonuo.common.model.Result;
 import com.nuonuo.common.util.RedisUtils;
+import com.nuonuo.user.service.UserService;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 import org.slf4j.MDC;
+import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.lang.NonNull;
 import org.springframework.stereotype.Component;
-import org.springframework.web.servlet.HandlerInterceptor;
+import org.springframework.web.servlet.AsyncHandlerInterceptor;
 
 import java.util.UUID;
 
@@ -23,37 +25,62 @@ import java.util.UUID;
  * @since 2026-04-27
  */
 @Component
-public class AuthInterceptor implements HandlerInterceptor {
+public class AuthInterceptor implements AsyncHandlerInterceptor {
 
     private static final String HEADER_AUTHORIZATION = "Authorization";
     private static final String BEARER_PREFIX = "Bearer ";
     private static final String HEADER_TRACE_ID = "X-Trace-Id";
 
+    private final ObjectProvider<UserService> userServiceProvider;
+
+    public AuthInterceptor(ObjectProvider<UserService> userServiceProvider) {
+        this.userServiceProvider = userServiceProvider;
+    }
+
     @Override
     public boolean preHandle(@NonNull HttpServletRequest request,
                              @NonNull HttpServletResponse response,
                              @NonNull Object handler) {
-        String traceId = request.getHeader(HEADER_TRACE_ID);
-        if (traceId == null || traceId.isBlank()) {
-            traceId = UUID.randomUUID().toString().replace("-", "");
-        }
-        MDC.put(Result.TRACE_ID_KEY, traceId);
-        response.setHeader(HEADER_TRACE_ID, traceId);
+        try {
+            String traceId = request.getHeader(HEADER_TRACE_ID);
+            if (traceId == null || traceId.isBlank()) {
+                traceId = UUID.randomUUID().toString().replace("-", "");
+            }
+            MDC.put(Result.TRACE_ID_KEY, traceId);
+            response.setHeader(HEADER_TRACE_ID, traceId);
 
-        String authHeader = request.getHeader(HEADER_AUTHORIZATION);
-        if (authHeader == null || !authHeader.startsWith(BEARER_PREFIX)) {
-            throw new BusinessException(ErrorCode.UNAUTHORIZED, "请先登录后再访问");
+            String authHeader = request.getHeader(HEADER_AUTHORIZATION);
+            if (authHeader == null || !authHeader.startsWith(BEARER_PREFIX)) {
+                throw new BusinessException(ErrorCode.UNAUTHORIZED, "请先登录后再访问");
+            }
+            String token = authHeader.substring(BEARER_PREFIX.length()).trim();
+            if (token.isEmpty()) {
+                throw new BusinessException(ErrorCode.UNAUTHORIZED, "登录凭据无效");
+            }
+            String userId = RedisUtils.get(RedisConstant.AUTH_TOKEN_KEY_PREFIX + token);
+            if (userId == null || userId.isBlank()) {
+                throw new BusinessException(ErrorCode.UNAUTHORIZED, "登录状态已过期，请重新登录");
+            }
+            UserService userService = userServiceProvider.getIfAvailable();
+            if (userService != null && !userService.isAccountActive(userId)) {
+                RedisUtils.delete(RedisConstant.AUTH_TOKEN_KEY_PREFIX + token);
+                throw new BusinessException(ErrorCode.UNAUTHORIZED, "账号已注销，请重新登录");
+            }
+            UserContext.setUserId(userId);
+            return true;
+        } catch (RuntimeException ex) {
+            UserContext.clear();
+            MDC.clear();
+            throw ex;
         }
-        String token = authHeader.substring(BEARER_PREFIX.length()).trim();
-        if (token.isEmpty()) {
-            throw new BusinessException(ErrorCode.UNAUTHORIZED, "登录凭据无效");
-        }
-        String userId = RedisUtils.get(RedisConstant.AUTH_TOKEN_KEY_PREFIX + token);
-        if (userId == null || userId.isBlank()) {
-            throw new BusinessException(ErrorCode.UNAUTHORIZED, "登录状态已过期，请重新登录");
-        }
-        UserContext.setUserId(userId);
-        return true;
+    }
+
+    @Override
+    public void afterConcurrentHandlingStarted(@NonNull HttpServletRequest request,
+                                               @NonNull HttpServletResponse response,
+                                               @NonNull Object handler) {
+        UserContext.clear();
+        MDC.clear();
     }
 
     @Override

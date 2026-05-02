@@ -81,7 +81,9 @@ public class MediaAssetServiceImpl implements MediaAssetService {
         String safeUser = sanitizeSegment(userId, "anonymous");
         String safeSession = sanitizeSegment(sessionId, "default");
         String safeFile = StringUtils.hasText(fileName) ? fileName.replaceAll("[^a-zA-Z0-9._-]", "_") : "history.json";
-        String objectKey = "users/" + safeUser + "/sessions/" + safeSession + "/" + safeFile;
+        String ownerHash = shortSha256((userId != null ? userId : "") + "\0" + (sessionId != null ? sessionId : ""));
+        String versionId = UUID.randomUUID().toString().replace("-", "");
+        String objectKey = "archives/" + safeUser + "-" + ownerHash + "/" + safeSession + "/" + versionId + "-" + safeFile;
         byte[] bytes = (jsonContent != null ? jsonContent : "[]").getBytes(StandardCharsets.UTF_8);
 
         try {
@@ -130,6 +132,20 @@ public class MediaAssetServiceImpl implements MediaAssetService {
         String safeExt = StringUtils.hasText(ext) ? ext.replaceAll("[^a-zA-Z0-9]", "") : "bin";
         String datePath = LocalDate.now().format(DateTimeFormatter.ofPattern("yyyy/MM/dd"));
         return "users/" + safeUser + "/sessions/" + safeSession + "/" + safeType + "/" + datePath + "/" + UUID.randomUUID() + "." + safeExt;
+    }
+
+    private String shortSha256(String input) {
+        try {
+            byte[] digest = java.security.MessageDigest.getInstance("SHA-256")
+                    .digest(input.getBytes(StandardCharsets.UTF_8));
+            StringBuilder hex = new StringBuilder(16);
+            for (int i = 0; i < 8; i++) {
+                hex.append(String.format("%02x", digest[i]));
+            }
+            return hex.toString();
+        } catch (java.security.NoSuchAlgorithmException e) {
+            return UUID.randomUUID().toString().replace("-", "").substring(0, 16);
+        }
     }
 
     private String sanitizeSegment(String value, String fallback) {

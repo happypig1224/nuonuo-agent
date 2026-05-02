@@ -64,7 +64,8 @@ public class ChatArchiveJob {
                 List<ChatHistoryItem> items = chatService.getHistory(userId, sessionId);
                 String json = objectMapper.writeValueAsString(items);
                 String url = mediaAssetService.uploadJsonAndGetPresignedUrl(userId, sessionId, "history.json", json);
-                log.info("Archived session history to OSS: userId={}, sessionId={}, url={}", userId, sessionId, url);
+                log.info("Archived session history to OSS: userId={}, sessionId={}, count={}, hasUrl={}",
+                        userId, sessionId, items.size(), url != null);
                 if (meterRegistry != null) {
                     meterRegistry.counter("nuonuo.oss.archive.count", "outcome", "success").increment();
                 }

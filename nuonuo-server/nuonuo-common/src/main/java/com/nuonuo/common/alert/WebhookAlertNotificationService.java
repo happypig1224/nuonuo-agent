@@ -24,6 +24,9 @@ public class WebhookAlertNotificationService implements AlertNotificationService
 
     private static final Logger log = LoggerFactory.getLogger(WebhookAlertNotificationService.class);
     private static final Duration DEFAULT_COOLDOWN = Duration.ofMinutes(5);
+    private static final HttpClient HTTP_CLIENT = HttpClient.newBuilder()
+            .connectTimeout(Duration.ofSeconds(3))
+            .build();
 
     private final String webhookUrl;
     private final Duration cooldown;
@@ -52,14 +55,14 @@ public class WebhookAlertNotificationService implements AlertNotificationService
         if (lastSent != null && Duration.between(lastSent, now).compareTo(cooldown) < 0) {
             return;
         }
-        lastSentMap.put(event.alertKey(), now);
-
         log.error("[ALERT][{}] {} - {}", event.level(), event.title(), event.message());
         if (webhookUrl.isEmpty()) {
+            lastSentMap.put(event.alertKey(), now);
             return;
         }
         try {
             sender.accept(event);
+            lastSentMap.put(event.alertKey(), now);
         } catch (Exception ex) {
             log.warn("Failed to dispatch alert webhook for key={}: {}", event.alertKey(), ex.getMessage());
         }

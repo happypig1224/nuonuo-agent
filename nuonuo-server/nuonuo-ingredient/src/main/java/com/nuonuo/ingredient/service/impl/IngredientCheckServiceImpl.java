@@ -50,6 +50,7 @@ public class IngredientCheckServiceImpl implements IngredientCheckService {
     private final Map<String, IngredientDictEntity> keywordToDict = new ConcurrentHashMap<>();
     private final Map<String, IngredientConflictRuleEntity> singleRuleMap = new ConcurrentHashMap<>();
     private final Map<String, IngredientConflictRuleEntity> categoryRuleMap = new ConcurrentHashMap<>();
+    private volatile boolean rulesReady = false;
 
     public IngredientCheckServiceImpl(
             IngredientDictMapper dictMapper,
@@ -96,12 +97,16 @@ public class IngredientCheckServiceImpl implements IngredientCheckService {
                 categoryRuleMap.put(pairKey(rule.getCategoryA(), rule.getCategoryB()), rule);
             }
         }
-        log.info("Loaded {} ingredient keywords, {} SINGLE rules, {} CATEGORY rules",
-                keywordToDict.size(), singleRuleMap.size(), categoryRuleMap.size());
+        rulesReady = !keywordToDict.isEmpty();
+        log.info("Loaded {} ingredient keywords, {} SINGLE rules, {} CATEGORY rules, ready={}",
+                keywordToDict.size(), singleRuleMap.size(), categoryRuleMap.size(), rulesReady);
     }
 
     @Override
     public IngredientCheckResponse check(String userId, String sessionId, String text) {
+        if (!rulesReady) {
+            throw new IllegalStateException("Ingredient rules snapshot is not ready");
+        }
         String normalized = text.toLowerCase(Locale.ROOT);
         Map<String, IngredientDictEntity> matchedMap = new LinkedHashMap<>();
         for (Map.Entry<String, IngredientDictEntity> entry : keywordToDict.entrySet()) {
@@ -151,6 +156,9 @@ public class IngredientCheckServiceImpl implements IngredientCheckService {
                 }
             }
         }
+
+        // 按严重度（STRICT_FORBID 优先）与出现顺序稳定排序，防止低级别规则掩盖严格禁用项
+        conflicts.sort((c1, c2) -> Integer.compare(severityRank(c1.getConflictLevel()), severityRank(c2.getConflictLevel())));
 
         // L3 & L4: 存在 >=2 个非温和活性成分且未命中 L1/L2 规则 -> 保守提示 + 异步审计
         List<IngredientDictEntity> actives = matchedList.stream()
@@ -203,6 +211,17 @@ public class IngredientCheckServiceImpl implements IngredientCheckService {
         if (StringUtils.hasText(keyword)) {
             keywordToDict.put(keyword.trim().toLowerCase(Locale.ROOT), dict);
         }
+    }
+
+    private int severityRank(String level) {
+        if (level == null) {
+            return 99;
+        }
+        return switch (level.toUpperCase(Locale.ROOT)) {
+            case "STRICT_FORBID", "FORBIDDEN", "HIGH" -> 0;
+            case "CAUTION", "WARN", "MEDIUM" -> 1;
+            default -> 2;
+        };
     }
 
     private String pairKey(String a, String b) {

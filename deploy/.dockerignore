@@ -1,8 +1,14 @@
 .git
 .github
+.idea
+*.iml
 docs
+logs
 **/node_modules
 **/target
+**/uploads
 **/*.log
 .env
+**/.env
+**/.env.local
 deploy/.env
