@@ -14,6 +14,8 @@ import com.nuonuo.ingredient.service.IngredientCheckService;
 import com.nuonuo.media.service.MediaAssetService;
 import com.nuonuo.memory.dto.MemoryItemResponse;
 import com.nuonuo.memory.service.MemoryService;
+import io.micrometer.core.instrument.MeterRegistry;
+import io.micrometer.core.instrument.Timer;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.stereotype.Service;
@@ -46,6 +48,9 @@ public class ChatServiceImpl implements ChatService {
     private final SessionContextService sessionContextService;
     private final MilvusKnowledge knowledge;
     private final EpisodicMemory episodes;
+
+    @org.springframework.beans.factory.annotation.Autowired(required = false)
+    private MeterRegistry meterRegistry;
 
     public ChatServiceImpl(
             LlmClient llmClient,
@@ -111,23 +116,38 @@ public class ChatServiceImpl implements ChatService {
 
                 StringBuilder replyBuilder = new StringBuilder();
                 // 4. 调用 LlmClient（含 XML 提示词加载、指数退避+抖动重试、备用模型兜底）
-                if (llmClient.isConfigured()) {
-                    llmClient.streamChat(
-                            CHAT_SYSTEM_PROMPT_ID,
-                            structuredUserPrompt,
-                            request.getImageBase64(),
-                            request.getAudioBase64(),
-                            request.getAudioFormat(),
-                            chunk -> {
-                                replyBuilder.append(chunk);
-                                try {
-                                    sendEvent(emitter, "delta", Map.of("content", chunk));
-                                } catch (IOException e) {
-                                    throw new RuntimeException("SSE send failed", e);
-                                }
-                            });
-                } else {
-                    streamFallbackReply(emitter, request);
+                long llmStartNanos = System.nanoTime();
+                String llmOutcome = "success";
+                try {
+                    if (llmClient.isConfigured()) {
+                        llmClient.streamChat(
+                                CHAT_SYSTEM_PROMPT_ID,
+                                structuredUserPrompt,
+                                request.getImageBase64(),
+                                request.getAudioBase64(),
+                                request.getAudioFormat(),
+                                chunk -> {
+                                    replyBuilder.append(chunk);
+                                    try {
+                                        sendEvent(emitter, "delta", Map.of("content", chunk));
+                                    } catch (IOException e) {
+                                        throw new RuntimeException("SSE send failed", e);
+                                    }
+                                });
+                    } else {
+                        llmOutcome = "fallback";
+                        streamFallbackReply(emitter, request);
+                    }
+                } catch (Exception llmEx) {
+                    llmOutcome = "error";
+                    throw llmEx;
+                } finally {
+                    if (meterRegistry != null) {
+                        Timer.builder("nuonuo.llm.call.duration")
+                                .tag("outcome", llmOutcome)
+                                .register(meterRegistry)
+                                .record(System.nanoTime() - llmStartNanos, java.util.concurrent.TimeUnit.NANOSECONDS);
+                    }
                 }
 
                 // 5. 记忆自动提取、护肤流程卡片与结束事件

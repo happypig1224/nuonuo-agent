@@ -4,7 +4,10 @@ import com.fasterxml.jackson.databind.ObjectMapper;
 import com.nuonuo.chat.dto.ChatHistoryItem;
 import com.nuonuo.chat.mapper.ChatMessageMapper;
 import com.nuonuo.chat.service.ChatService;
+import com.nuonuo.common.alert.AlertEvent;
+import com.nuonuo.common.alert.AlertNotificationService;
 import com.nuonuo.media.service.MediaAssetService;
+import io.micrometer.core.instrument.MeterRegistry;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.scheduling.annotation.Scheduled;
@@ -29,6 +32,12 @@ public class ChatArchiveJob {
     private final ChatService chatService;
     private final MediaAssetService mediaAssetService;
     private final ObjectMapper objectMapper;
+
+    @org.springframework.beans.factory.annotation.Autowired(required = false)
+    private MeterRegistry meterRegistry;
+
+    @org.springframework.beans.factory.annotation.Autowired(required = false)
+    private AlertNotificationService alertService;
 
     public ChatArchiveJob(
             ChatMessageMapper chatMessageMapper,
@@ -56,8 +65,21 @@ public class ChatArchiveJob {
                 String json = objectMapper.writeValueAsString(items);
                 String url = mediaAssetService.uploadJsonAndGetPresignedUrl(userId, sessionId, "history.json", json);
                 log.info("Archived session history to OSS: userId={}, sessionId={}, url={}", userId, sessionId, url);
+                if (meterRegistry != null) {
+                    meterRegistry.counter("nuonuo.oss.archive.count", "outcome", "success").increment();
+                }
             } catch (Exception ex) {
                 log.warn("Failed to archive session: userId={}, sessionId={}", userId, sessionId, ex);
+                if (meterRegistry != null) {
+                    meterRegistry.counter("nuonuo.oss.archive.count", "outcome", "failed").increment();
+                }
+                if (alertService != null) {
+                    alertService.notify(AlertEvent.error(
+                            "oss_archive_failed:" + sessionId,
+                            "OSS 冷数据归档失败",
+                            "userId=" + userId + ", sessionId=" + sessionId + ", err=" + ex.getMessage()
+                    ));
+                }
             }
         }
     }

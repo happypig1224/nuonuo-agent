@@ -11,6 +11,7 @@ import com.nuonuo.ingredient.mapper.IngredientAuditLogMapper;
 import com.nuonuo.ingredient.mapper.IngredientConflictRuleMapper;
 import com.nuonuo.ingredient.mapper.IngredientDictMapper;
 import com.nuonuo.ingredient.service.IngredientCheckService;
+import io.micrometer.core.instrument.MeterRegistry;
 import jakarta.annotation.PostConstruct;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -42,6 +43,9 @@ public class IngredientCheckServiceImpl implements IngredientCheckService {
     private final IngredientConflictRuleMapper ruleMapper;
     private final IngredientAuditLogMapper auditLogMapper;
     private final ObjectMapper objectMapper;
+
+    @org.springframework.beans.factory.annotation.Autowired(required = false)
+    private MeterRegistry meterRegistry;
 
     private final Map<String, IngredientDictEntity> keywordToDict = new ConcurrentHashMap<>();
     private final Map<String, IngredientConflictRuleEntity> singleRuleMap = new ConcurrentHashMap<>();
@@ -159,6 +163,18 @@ public class IngredientCheckServiceImpl implements IngredientCheckService {
 
         if (requiresGuard) {
             logAuditAsync(userId, sessionId, actives);
+        }
+        if (meterRegistry != null) {
+            for (ConflictDetail conflict : conflicts) {
+                meterRegistry.counter("nuonuo.guardrail.block.count",
+                        "layer", conflict.getRuleLevel(),
+                        "severity", conflict.getConflictLevel()).increment();
+            }
+            if (requiresGuard) {
+                meterRegistry.counter("nuonuo.guardrail.block.count",
+                        "layer", "GUARD_NOTICE",
+                        "severity", "CONCERNED").increment();
+            }
         }
 
         return new IngredientCheckResponse(matchedNames, conflicts, requiresGuard, guardNotice);
