@@ -1,5 +1,7 @@
 package com.nuonuo.chat.service.impl;
 
+import com.fasterxml.jackson.annotation.JsonCreator;
+import com.fasterxml.jackson.annotation.JsonProperty;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.nuonuo.common.config.LlmProperties;
@@ -25,10 +27,32 @@ public class MilvusKnowledge implements CommandLineRunner {
         private final String passage;
         private final String source;
 
-        Passage(String id, String passage, String source) {
+        @JsonCreator
+        Passage(@JsonProperty("id") String id,
+                @JsonProperty("passage") String passage,
+                @JsonProperty("source") String source) {
             this.id = id;
             this.passage = passage;
             this.source = source;
+        }
+
+        /** 按值比较：导入阶段依赖它做同 ID 冲突检测与同内容去重 */
+        @Override
+        public boolean equals(Object other) {
+            if (this == other) {
+                return true;
+            }
+            if (!(other instanceof Passage that)) {
+                return false;
+            }
+            return Objects.equals(id, that.id)
+                    && Objects.equals(passage, that.passage)
+                    && Objects.equals(source, that.source);
+        }
+
+        @Override
+        public int hashCode() {
+            return Objects.hash(id, passage, source);
         }
 
         String id() {
