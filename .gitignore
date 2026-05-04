@@ -82,3 +82,6 @@ Thumbs.db
 *.key
 *.pem
 credentials.yaml
+
+# Local media uploads (OSS test artifacts, not for version control)
+nuonuo-server/nuonuo-media/uploads/

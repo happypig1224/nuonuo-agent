@@ -16,3 +16,8 @@ nuonuo:
     api-key: ${LLM_API_KEY}
     model: ${LLM_MODEL:gpt-4o-mini}
     fallback-model: ${LLM_FALLBACK_MODEL:}
+  rag:
+    endpoint: ${RAG_MILVUS_ENDPOINT}
+    collection: ${RAG_COLLECTION:nuonuo_skincare_bgem3_v1}
+    min-score: ${RAG_MIN_SCORE:0.50}
+    import-file: ${RAG_IMPORT_FILE:knowledge/skincare-full.jsonl}
